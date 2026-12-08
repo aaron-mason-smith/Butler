@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrepList — Weekly Meal & Grocery Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- =====================================================================
+       1. TOP NAVIGATION HEADER
+       ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
+          🥗
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-bold text-slate-900 leading-tight text-base sm:text-lg truncate">
+            PrepList <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md ml-1">v1.1.4</span>
+          </h1>
+          <p class="text-xs text-slate-500 font-medium truncate" id="header-summary">2 meals • 4 servings • ~0 kcal/srv</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          onclick="openAddRecipeModal()"
+          class="inline-flex items-center gap-1 text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition active:scale-95 shadow-xs"
+        >
+          <span>+ Add Recipe</span>
+        </button>
+        <button
+          onclick="toggleCodeTour(true)"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95"
+          title="Understand the architecture behind this app"
+        >
+          <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span class="hidden sm:inline">Code Tour</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile-First Segmented Tab Control -->
+    <div class="max-w-2xl mx-auto mt-3 grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+      <button
+        id="tab-plan"
+        onclick="switchTab('plan')"
+        class="py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 bg-white text-slate-900 shadow-sm"
+      >
+        <span>1. Plan Meals</span>
+        <span id="badge-meals" class="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">2</span>
+      </button>
+      <button
+        id="tab-shop"
+        onclick="switchTab('shop')"
+        class="py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900"
+      >
+        <span>2. Shop List</span>
+        <span id="badge-items" class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-bold">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. MAIN CONTENT CONTAINER
+       ===================================================================== -->
+  <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-5 pb-24">
+
+    <!-- VIEW A: MEAL PLANNER -->
+    <section id="view-plan" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">This Week's Rotation</h2>
+          <p class="text-xs text-slate-500">Tap a meal to toggle servings, adjust count, or add a new recipe.</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button
+            onclick="openAddRecipeModal()"
+            class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1.5 rounded-lg transition"
+          >
+            + Recipe
+          </button>
+          <button
+            onclick="resetWeek()"
+            class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition"
+          >
+            Reset All
+          </button>
+        </div>
+      </div>
+
+      <!-- Meal Cards Container -->
+      <div id="meals-container" class="space-y-3"></div>
+
+      <!-- Quick Bottom CTA to jump to Shopping List -->
+      <div class="pt-3">
+        <button
+          onclick="switchTab('shop')"
+          class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold rounded-2xl shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2"
+        >
+          <span>View Aggregated Grocery List</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW B: GROCERY SHOPPING LIST -->
+    <section id="view-shop" class="hidden space-y-5">
+
+      <!-- Add Extra / Ad-hoc Item Bar -->
+      <form onsubmit="addCustomItem(event)" class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          id="custom-item-input"
+          placeholder="Add extra item (e.g., Coffee beans, Greek yogurt)..."
+          class="flex-1 text-sm bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+        />
+        <div class="flex gap-2">
+          <select
+            id="custom-item-aisle"
+            class="text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          ></select>
+          <button
+            type="submit"
+            class="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition active:scale-95 shrink-0"
+          >
+            + Add
+          </button>
+        </div>
+      </form>
+
+      <!-- List Action Bar -->
+      <div class="flex items-center justify-between px-1">
+        <p class="text-xs font-medium text-slate-500" id="shop-progress-text">0 of 0 items ticked off</p>
+        <button
+          onclick="clearCheckedItems()"
+          id="btn-clear-checked"
+          class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition hidden"
+        >
+          Uncheck All
+        </button>
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-shop-state" class="hidden bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center space-y-3">
+        <div class="text-3xl">🛒</div>
+        <h3 class="font-bold text-slate-800 text-base">Your shopping list is empty</h3>
+        <p class="text-xs text-slate-500 max-w-xs mx-auto">Select at least one meal in the Plan Meals tab or add an extra item above.</p>
+        <button
+          onclick="switchTab('plan')"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 text-white px-4 py-2.5 rounded-xl mt-2"
+        >
+          Go to Meal Planner
+        </button>
+      </div>
+
+      <!-- Categorized Aisles Container -->
+      <div id="grocery-aisles-container" class="space-y-4"></div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       3. ADD RECIPE MODAL (2 OPTIONS: PHOTO OCR OR MANUAL ENTRY + METRIC)
+       ===================================================================== -->
+  <div id="add-recipe-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="font-bold text-slate-900 text-base">Add a New Recipe</h3>
+          <p class="text-xs text-slate-500">Upload a photo (OCR) or enter/paste ingredients manually. Non-metric units convert to metric automatically.</p>
+        </div>
+        <button onclick="closeAddRecipeModal()" class="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100">
+          ✕
+        </button>
+      </div>
+
+      <!-- Recipe Metadata -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Recipe Name</label>
+          <input
+            type="text"
+            id="new-recipe-name"
+            placeholder="e.g., Jambalaya"
+            class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Servings per Batch</label>
+          <input
+            type="number"
+            id="new-recipe-base-servings"
+            min="1"
+            max="12"
+            value="4"
+            oninput="updateModalKcalPreview()"
+            class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+          />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Emoji</label>
+          <input
+            type="text"
+            id="new-recipe-emoji"
+            value="🍽️"
+            maxlength="4"
+            class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Prep / Cook Time</label>
+          <input
+            type="text"
+            id="new-recipe-prep"
+            value="30 mins"
+            class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+          />
+        </div>
+      </div>
+
+      <!-- 2-Way Source Selector: Image (OCR) | Manual Entry -->
+      <div class="bg-slate-100 p-1 rounded-xl grid grid-cols-2 gap-1">
+        <button
+          type="button"
+          id="mode-photo-btn"
+          onclick="setRecipeSourceMode('photo')"
+          class="py-2 px-3 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition"
+        >
+          📷 Image (Photo OCR)
+        </button>
+        <button
+          type="button"
+          id="mode-manual-btn"
+          onclick="setRecipeSourceMode('manual')"
+          class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition"
+        >
+          ✍️ Manual Entry (Paste or Line-by-Line)
+        </button>
+      </div>
+
+      <!-- MODE 1: Image Upload / Capture + OCR -->
+      <div id="panel-photo" class="space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700">Take or Upload Recipe Photo</label>
+            <p class="text-[11px] text-slate-500">Extracts ingredient text via OCR and converts non-metric units to metric.</p>
+          </div>
+          <label class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer transition shrink-0">
+            <span>Choose / Take Photo</span>
+            <input
+              type="file"
+              id="recipe-photo-input"
+              accept="image/*"
+              capture="environment"
+              onchange="handlePhotoOcr(event)"
+              class="hidden"
+            />
+          </label>
+        </div>
+
+        <div id="photo-preview-wrap" class="hidden">
+          <img id="photo-preview-img" alt="Uploaded recipe preview" class="max-h-40 rounded-xl border border-slate-200 object-contain bg-white mx-auto" />
+        </div>
+
+        <p id="ocr-status-text" class="text-[11px] text-slate-600 font-medium">
+          Waiting for an image...
+        </p>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">OCR Raw Text (Editable before parsing)</label>
+          <textarea
+            id="ocr-raw-text"
+            rows="4"
+            placeholder="Extracted OCR text will appear here..."
+            class="w-full text-xs bg-white border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          ></textarea>
+        </div>
+
+        <button
+          type="button"
+          onclick="stageLinesForConfirmation('ocr-raw-text', 'ocr-status-text')"
+          class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition"
+        >
+          Parse OCR Text to Confirm Below ↓
+        </button>
+      </div>
+
+      <!-- MODE 2: Manual Entry (Bulk Paste Block OR One-by-One) -->
+      <div id="panel-manual" class="hidden space-y-3.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+        <!-- Option 2A: Paste a block of ingredient lines -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="block text-xs font-semibold text-slate-700">Paste Ingredient List (One per line)</label>
+            <span class="text-[10px] text-slate-400">Auto-cleans checkboxes &amp; converts units</span>
+          </div>
+          <textarea
+            id="manual-bulk-lines"
+            rows="4"
+            placeholder="Paste copied ingredients here, e.g.:&#10;1 tbsp vegetable oil&#10;180g (6oz) bacon, chopped&#10;1.25 cups long grain rice&#10;2.5 cups (625ml) chicken broth"
+            class="w-full text-xs bg-white border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          ></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <p id="manual-bulk-status" class="text-[11px] text-slate-500">Paste a full block and parse it into your ingredient list.</p>
+            <button
+              type="button"
+              onclick="parseBulkManualLines()"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 transition"
+            >
+              Parse Pasted Lines
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-200/80 pt-3 space-y-2">
+          <p class="text-xs font-semibold text-slate-700">Or Add Single Ingredient</p>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              id="manual-ing-name"
+              placeholder="Ingredient name"
+              class="sm:col-span-4 text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <input
+              type="number"
+              id="manual-ing-qty"
+              step="any"
+              min="0.01"
+              placeholder="Qty"
+              class="sm:col-span-2 text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <select
+              id="manual-ing-unit"
+              class="sm:col-span-2 text-xs bg-white border border-slate-200 rounded-xl px-2 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="g">g</option>
+              <option value="ml">ml</option>
+              <option value="can">can</option>
+              <option value="bunch">bunch</option>
+              <option value="whole">whole</option>
+              <option value="tbsp">tbsp</option>
+              <option value="tsp">tsp</option>
+              <option value="cloves">cloves</option>
+              <option value="stalk">stalk</option>
+              <option value="sprig">sprig</option>
+              <option value="oz">oz → g</option>
+              <option value="lb">lb → g</option>
+              <option value="cup">cup → ml/g</option>
+              <option value="fl oz">fl oz → ml</option>
+            </select>
+            <select
+              id="manual-ing-aisle"
+              class="sm:col-span-3 text-xs bg-white border border-slate-200 rounded-xl px-2 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            ></select>
+            <button
+              type="button"
+              onclick="addManualIngredient()"
+              class="sm:col-span-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl py-2 px-2 transition"
+              title="Add ingredient"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- OCR EXTRACTION CONFIRMATION BOX (Shown when items come from Photo OCR) -->
+      <div id="extraction-confirm-box" class="hidden space-y-2.5 bg-amber-50/80 border border-amber-200 rounded-2xl p-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold text-amber-950">Confirm OCR Extracted Ingredients (Metric Converted)</p>
+            <p class="text-[11px] text-amber-800">Check converted metric quantities, units, names, and aisles before confirming.</p>
+          </div>
+          <span id="confirm-count-badge" class="text-[11px] font-bold bg-amber-200/80 text-amber-950 px-2 py-0.5 rounded-full">0 items</span>
+        </div>
+
+        <div id="staged-ingredients-list" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+
+        <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            id="confirm-extraction-checkbox"
+            onchange="updateModalKcalPreview()"
+            class="w-4 h-4 rounded accent-emerald-600"
+          />
+          <span class="text-xs font-semibold text-slate-800">
+            I confirm the OCR extracted ingredients above are accurate
+          </span>
+        </label>
+      </div>
+
+      <!-- Manually Added / Parsed Ingredients Summary List -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-700">Manual Recipe Ingredients</span>
+          <span id="ready-ingredients-count" class="text-xs text-slate-400">0 ingredients</span>
+        </div>
+        <div id="ready-ingredients-list" class="space-y-1 max-h-36 overflow-y-auto bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-xs">
+          <p class="text-slate-400 italic">No manual ingredients added yet.</p>
+        </div>
+      </div>
+
+      <!-- Estimated Calories per Serve Preview -->
+      <div class="flex items-center justify-between bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3.5 py-2.5">
+        <span class="text-xs font-semibold text-emerald-950">Estimated Calories per Serve</span>
+        <span id="modal-kcal-preview" class="text-sm font-bold text-emerald-700">~0 kcal / serve</span>
+      </div>
+
+      <!-- Save Actions -->
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button
+          type="button"
+          onclick="closeAddRecipeModal()"
+          class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onclick="saveNewRecipe()"
+          class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
+        >
+          Save Recipe
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       4. PM "HOW IT WORKS" CODE TOUR MODAL
+       ===================================================================== -->
+  <div id="code-tour-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">PM Architecture Brief</span>
+          <h3 class="font-bold text-slate-900 text-base">How v1.1.4 Works</h3>
+        </div>
+        <button onclick="toggleCodeTour(false)" class="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100">
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider mb-1">Woolworths Online Aisle Order</h4>
+          <p><code class="bg-white px-1 py-0.5 rounded border">AISLE_CONFIG</code> sets the Woolworths Online category order and icons so grouped shopping lists follow supermarket flow.</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider mb-1">Image (OCR) or Manual Entry + Metric Conversion</h4>
+          <p><code class="bg-white px-1 py-0.5 rounded border">parseIngredientLine()</code> strips web/OCR checkboxes (<code class="bg-white px-1 py-0.5 rounded border">▢</code>), ignores section headers, prefers explicit metric values in parentheses (like <code class="bg-white px-1 py-0.5 rounded border">625ml</code>), and converts non-metric units to metric.</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <h4 class="font-bold text-slate-900 uppercase tracking-wider mb-1">Calibrated kcal per Serve</h4>
+          <p><code class="bg-white px-1 py-0.5 rounded border">estimateMealKcalPerServing(recipe)</code> calculates per-serving kcal from metric ingredient amounts.</p>
+        </div>
+      </div>
+
+      <button
+        onclick="toggleCodeTour(false)"
+        class="w-full py-3 bg-slate-900 text-white font-semibold text-sm rounded-xl hover:bg-slate-800 transition"
+      >
+        Got it — Back to App
+      </button>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       5. JAVASCRIPT LOGIC & DATA MODEL
+       ===================================================================== -->
+  <script>
+    const AISLE_CONFIG = [
+      { name: 'Fruit & Veg', icon: '🥦' },
+      { name: 'Poultry, Meat & Seafood', icon: '🥩' },
+      { name: 'Deli', icon: '🧀' },
+      { name: 'Dairy, Eggs & Fridge', icon: '🥛' },
+      { name: 'Bakery', icon: '🍞' },
+      { name: 'Freezer', icon: '❄️' },
+      { name: 'Pantry', icon: '🥫' },
+      { name: 'Snacks & Confectionery', icon: '🍿' },
+      { name: 'Drinks', icon: '🥤' },
+      { name: 'Custom Extras', icon: '📝' }
+    ];
+
+    const BASE_RECIPES = [
+      {
+        id: 'burrito-bowls',
+        name: 'Burrito Bowls',
+        emoji: '🌯',
+        prepTime: '25 mins',
+        tags: ['High Protein', 'Meal Prep'],
+        ingredients: [
+          { name: 'Chicken breast (or beef mince)', qty: 175, unit: 'g', aisle: 'Poultry, Meat & Seafood' },
+          { name: 'Black beans (canned)', qty: 0.5, unit: 'can', aisle: 'Pantry' },
+          { name: 'Brown rice (uncooked)', qty: 75, unit: 'g', aisle: 'Pantry' },
+          { name: 'Sweet corn kernels', qty: 60, unit: 'g', aisle: 'Pantry' },
+          { name: 'Avocado', qty: 0.5, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Cherry tomatoes', qty: 75, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Red onion', qty: 0.25, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Lime', qty: 0.5, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Fresh coriander', qty: 0.25, unit: 'bunch', aisle: 'Fruit & Veg' },
+          { name: 'Taco seasoning', qty: 1, unit: 'tbsp', aisle: 'Pantry' }
+        ]
+      },
+      {
+        id: 'roast-veg-salad',
+        name: 'Roast Vegetable Salad',
+        emoji: '🥗',
+        prepTime: '35 mins',
+        tags: ['Veggie', 'Batch Roast'],
+        ingredients: [
+          { name: 'Sweet potato', qty: 150, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Kent pumpkin', qty: 150, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Zucchini', qty: 0.5, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Red capsicum', qty: 0.5, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Baby spinach leaves', qty: 50, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Danish feta cheese', qty: 40, unit: 'g', aisle: 'Dairy, Eggs & Fridge' },
+          { name: 'Pine nuts', qty: 15, unit: 'g', aisle: 'Pantry' },
+          { name: 'Olive oil', qty: 15, unit: 'ml', aisle: 'Pantry' },
+          { name: 'Balsamic glaze', qty: 10, unit: 'ml', aisle: 'Pantry' }
+        ]
+      },
+      {
+        id: 'beef-bulgogi',
+        name: 'Beef Bulgogi',
+        emoji: '🥩',
+        prepTime: '20 mins',
+        tags: ['Quick Cook', 'Asian'],
+        ingredients: [
+          { name: 'Beef scotch fillet (thinly sliced)', qty: 180, unit: 'g', aisle: 'Poultry, Meat & Seafood' },
+          { name: 'Jasmine rice (uncooked)', qty: 80, unit: 'g', aisle: 'Pantry' },
+          { name: 'Broccolini', qty: 0.5, unit: 'bunch', aisle: 'Fruit & Veg' },
+          { name: 'Spring onions', qty: 1, unit: 'stalk', aisle: 'Fruit & Veg' },
+          { name: 'Garlic cloves', qty: 1.5, unit: 'cloves', aisle: 'Fruit & Veg' },
+          { name: 'Fresh ginger', qty: 5, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Soy sauce', qty: 15, unit: 'ml', aisle: 'Pantry' },
+          { name: 'Brown sugar', qty: 1, unit: 'tbsp', aisle: 'Pantry' },
+          { name: 'Sesame oil', qty: 5, unit: 'ml', aisle: 'Pantry' },
+          { name: 'Sesame seeds', qty: 5, unit: 'g', aisle: 'Pantry' }
+        ]
+      },
+      {
+        id: 'bbq-meat-potatoes',
+        name: 'BBQ Meat, Roast Potatoes & Salad',
+        emoji: '🔥',
+        prepTime: '40 mins',
+        tags: ['Classic', 'Weekend'],
+        ingredients: [
+          { name: 'Porterhouse steak or lamb chops', qty: 220, unit: 'g', aisle: 'Poultry, Meat & Seafood' },
+          { name: 'Baby potatoes', qty: 200, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Mixed garden salad leaves', qty: 50, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Lebanese cucumber', qty: 0.5, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Cherry tomatoes', qty: 75, unit: 'g', aisle: 'Fruit & Veg' },
+          { name: 'Red onion', qty: 0.25, unit: 'whole', aisle: 'Fruit & Veg' },
+          { name: 'Garlic cloves', qty: 1, unit: 'cloves', aisle: 'Fruit & Veg' },
+          { name: 'Fresh rosemary', qty: 1, unit: 'sprig', aisle: 'Fruit & Veg' },
+          { name: 'Olive oil', qty: 15, unit: 'ml', aisle: 'Pantry' }
+        ]
+      }
+    ];
+
+    const CALORIE_DENSITY = [
+      { terms: ['olive oil', 'sesame oil', 'vegetable oil', 'canola oil', 'oil'], g: 4.5, ml: 4.5, tbsp: 65, tsp: 22, fallback: 45 },
+      { terms: ['butter', 'margarine'], g: 4.0, ml: 4.0, tbsp: 55, tsp: 18, fallback: 40 },
+      { terms: ['pine nuts', 'almonds', 'walnuts', 'peanuts', 'cashews', 'nuts'], g: 3.5, tbsp: 50, fallback: 45 },
+      { terms: ['sesame seeds', 'chia seeds', 'seeds'], g: 3.0, tbsp: 30, fallback: 25 },
+      { terms: ['brown sugar', 'sugar', 'honey', 'syrup'], g: 2.2, tbsp: 30, tsp: 10, fallback: 25 },
+      { terms: ['rice', 'oats', 'pasta', 'couscous', 'quinoa'], g: 1.6, tbsp: 25, fallback: 95 },
+      { terms: ['feta', 'cheese', 'cheddar'], g: 1.8, tbsp: 25, fallback: 65 },
+      { terms: ['bacon', 'sausage', 'andouille'], g: 1.7, fallback: 140 },
+      { terms: ['steak', 'lamb', 'beef', 'mince', 'scotch fillet', 'porterhouse'], g: 1.45, fallback: 170 },
+      { terms: ['chicken', 'poultry', 'turkey'], g: 1.15, fallback: 140 },
+      { terms: ['salmon', 'tuna', 'fish', 'prawns', 'shrimp', 'seafood'], g: 1.2, fallback: 130 },
+      { terms: ['avocado'], g: 1.1, whole: 160, fallback: 80 },
+      { terms: ['beans', 'chickpeas', 'lentils', 'corn'], g: 0.75, can: 160, tbsp: 15, fallback: 55 },
+      { terms: ['potato', 'sweet potato', 'pumpkin'], g: 0.65, whole: 95, fallback: 75 },
+      { terms: ['broth', 'stock'], ml: 0.08, g: 0.08, fallback: 15 },
+      { terms: ['soy sauce', 'balsamic', 'glaze', 'vinegar', 'tomato paste'], ml: 0.35, g: 0.5, tbsp: 10, tsp: 3, fallback: 8 },
+      { terms: ['milk', 'yogurt', 'yoghurt'], ml: 0.45, g: 0.5, tbsp: 8, fallback: 45 }
+    ];
+
+    function estimateIngredientKcal(ing) {
+      const lower = (ing.name || '').toLowerCase();
+      const qty = Number(ing.qty) || 0;
+      const unit = (ing.unit || '').toLowerCase();
+
+      for (const rule of CALORIE_DENSITY) {
+        if (rule.terms.some(t => lower.includes(t))) {
+          if (unit && rule[unit] !== undefined) {
+            return qty * rule[unit];
+          }
+          if (unit === 'kg') return qty * 1000 * (rule.g || 1.0);
+          if (unit === 'l') return qty * 1000 * (rule.ml || 0.7);
+          return qty * (rule.g || rule.ml || rule.fallback || 0.8);
+        }
+      }
+
+      if (unit === 'g' || unit === 'ml') return qty * 0.25;
+      if (unit === 'tbsp') return qty * 10;
+      if (unit === 'tsp') return qty * 3;
+      return qty * 15;
+    }
+
+    function estimateMealKcalPerServing(recipe) {
+      if (!recipe || !Array.isArray(recipe.ingredients) || recipe.ingredients.length === 0) {
+        return 0;
+      }
+      const total = recipe.ingredients.reduce((sum, ing) => sum + estimateIngredientKcal(ing), 0);
+      return Math.round(total);
+    }
+
+    const STORAGE_KEY = 'preplist_v1_1_4_state';
+
+    let appState = {
+      activeTab: 'plan',
+      customRecipes: [],
+      servings: {
+        'burrito-bowls': 2,
+        'roast-veg-salad': 0,
+        'beef-bulgogi': 2,
+        'bbq-meat-potatoes': 0
+      },
+      customItems: [],
+      checkedItems: {}
+    };
+
+    let draftState = {
+      sourceMode: 'photo',
+      stagedIngredients: [],
+      readyIngredients: []
+    };
+
+    function getAllRecipes() {
+      return [...BASE_RECIPES, ...(appState.customRecipes || [])];
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          appState = {
+            ...appState,
+            ...parsed,
+            customRecipes: Array.isArray(parsed.customRecipes) ? parsed.customRecipes : [],
+            servings: { ...appState.servings, ...(parsed.servings || {}) },
+            customItems: Array.isArray(parsed.customItems) ? parsed.customItems : [],
+            checkedItems: parsed.checkedItems || {}
+          };
+        }
+      } catch (err) {
+        console.warn('Could not load saved state:', err);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        console.warn('Could not save state:', err);
+      }
+    }
+
+    function populateAisleSelects() {
+      const shopSelect = document.getElementById('custom-item-aisle');
+      const manualSelect = document.getElementById('manual-ing-aisle');
+      const woolworthsAisles = AISLE_CONFIG.filter(a => a.name !== 'Custom Extras');
+
+      if (shopSelect) {
+        shopSelect.innerHTML = AISLE_CONFIG.map(a =>
+          `<option value="${a.name}">${a.icon} ${a.name}</option>`
+        ).join('');
+      }
+
+      if (manualSelect) {
+        manualSelect.innerHTML = woolworthsAisles.map(a =>
+          `<option value="${a.name}">${a.icon} ${a.name}</option>`
+        ).join('');
+      }
+    }
+
+    function switchTab(tabName) {
+      appState.activeTab = tabName;
+      saveState();
+
+      const planView = document.getElementById('view-plan');
+      const shopView = document.getElementById('view-shop');
+      const tabPlanBtn = document.getElementById('tab-plan');
+      const tabShopBtn = document.getElementById('tab-shop');
+
+      if (tabName === 'plan') {
+        planView.classList.remove('hidden');
+        shopView.classList.add('hidden');
+        tabPlanBtn.className = 'py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 bg-white text-slate-900 shadow-sm';
+        tabShopBtn.className = 'py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900';
+      } else {
+        planView.classList.add('hidden');
+        shopView.classList.remove('hidden');
+        tabShopBtn.className = 'py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 bg-white text-slate-900 shadow-sm';
+        tabPlanBtn.className = 'py-2 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900';
+      }
+    }
+
+    function updateServings(recipeId, delta) {
+      const current = appState.servings[recipeId] || 0;
+      const next = Math.max(0, Math.min(12, current + delta));
+      appState.servings[recipeId] = next;
+      saveState();
+      renderAll();
+    }
+
+    function toggleMeal(recipeId) {
+      const current = appState.servings[recipeId] || 0;
+      appState.servings[recipeId] = current > 0 ? 0 : 2;
+      saveState();
+      renderAll();
+    }
+
+    function addCustomItem(event) {
+      event.preventDefault();
+      const input = document.getElementById('custom-item-input');
+      const aisleSelect = document.getElementById('custom-item-aisle');
+      const rawName = input.value.trim();
+      if (!rawName) return;
+
+      appState.customItems.push({
+        id: 'custom-' + Date.now(),
+        name: rawName,
+        aisle: aisleSelect ? aisleSelect.value : 'Custom Extras'
+      });
+      input.value = '';
+      saveState();
+      renderAll();
+    }
+
+    function removeCustomItem(id, event) {
+      event.stopPropagation();
+      appState.customItems = appState.customItems.filter(item => item.id !== id);
+      delete appState.checkedItems[id];
+      saveState();
+      renderAll();
+    }
+
+    function toggleGroceryCheck(itemKey) {
+      if (appState.checkedItems[itemKey]) {
+        delete appState.checkedItems[itemKey];
+      } else {
+        appState.checkedItems[itemKey] = true;
+      }
+      saveState();
+      renderAll();
+    }
+
+    function clearCheckedItems() {
+      appState.checkedItems = {};
+      saveState();
+      renderAll();
+    }
+
+    function resetWeek() {
+      getAllRecipes().forEach(r => appState.servings[r.id] = 0);
+      appState.customItems = [];
+      appState.checkedItems = {};
+      saveState();
+      renderAll();
+    }
+
+    function toggleCodeTour(show) {
+      const modal = document.getElementById('code-tour-modal');
+      if (show) {
+        modal.classList.remove('hidden');
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+
+    function openAddRecipeModal() {
+      draftState = {
+        sourceMode: 'photo',
+        stagedIngredients: [],
+        readyIngredients: []
+      };
+      document.getElementById('new-recipe-name').value = '';
+      document.getElementById('new-recipe-base-servings').value = '4';
+      document.getElementById('new-recipe-emoji').value = '🍽️';
+      document.getElementById('new-recipe-prep').value = '30 mins';
+      document.getElementById('ocr-raw-text').value = '';
+      document.getElementById('manual-bulk-lines').value = '';
+      document.getElementById('manual-bulk-status').textContent = 'Paste a full block and parse it into your ingredient list.';
+      document.getElementById('recipe-photo-input').value = '';
+      document.getElementById('photo-preview-wrap').classList.add('hidden');
+      document.getElementById('ocr-status-text').textContent = 'Waiting for an image...';
+      document.getElementById('confirm-extraction-checkbox').checked = false;
+      document.getElementById('extraction-confirm-box').classList.add('hidden');
+
+      setRecipeSourceMode('photo');
+      renderReadyIngredients();
+      updateModalKcalPreview();
+      document.getElementById('add-recipe-modal').classList.remove('hidden');
+    }
+
+    function closeAddRecipeModal() {
+      document.getElementById('add-recipe-modal').classList.add('hidden');
+    }
+
+    function setRecipeSourceMode(mode) {
+      draftState.sourceMode = mode;
+      const panels = {
+        photo: document.getElementById('panel-photo'),
+        manual: document.getElementById('panel-manual')
+      };
+      const buttons = {
+        photo: document.getElementById('mode-photo-btn'),
+        manual: document.getElementById('mode-manual-btn')
+      };
+
+      Object.keys(panels).forEach(key => {
+        panels[key].classList.toggle('hidden', key !== mode);
+        buttons[key].className = key === mode
+          ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition'
+          : 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+      });
+    }
+
+    function guessWoolworthsAisle(name) {
+      const s = (name || '').toLowerCase();
+      if (/(chicken|beef|pork|lamb|salmon|tuna|prawn|shrimp|fish|steak|mince|turkey|poultry|bacon|sausage|andouille)/.test(s)) return 'Poultry, Meat & Seafood';
+      if (/(ham|salami|prosciutto|olives|antipasto|dip)/.test(s)) return 'Deli';
+      if (/(milk|yogurt|yoghurt|cheese|feta|cream|butter|egg)/.test(s)) return 'Dairy, Eggs & Fridge';
+      if (/(bread|roll|wrap|loaf|bagel|sourdough)/.test(s)) return 'Bakery';
+      if (/(frozen|ice cream|peas)/.test(s)) return 'Freezer';
+      if (/(chips|nuts|crackers|chocolate|biscuit|popcorn)/.test(s)) return 'Snacks & Confectionery';
+      if (/(juice|water|soda|coffee|tea|drink)/.test(s)) return 'Drinks';
+      if (/(tomato|onion|potato|pumpkin|zucchini|capsicum|celery|spinach|broccoli|broccolini|garlic|ginger|lime|lemon|avocado|cucumber|coriander|rosemary|parsley|thyme|herb|apple|banana|carrot)/.test(s)) return 'Fruit & Veg';
+      return 'Pantry';
+    }
+
+    function convertToMetric(qty, rawUnit, ingredientName) {
+      const u = (rawUnit || '').toLowerCase().replace(/\.$/, '');
+      const nameLower = (ingredientName || '').toLowerCase();
+      const numQty = Number(qty) || 1;
+      let convertedNote = '';
+
+      if (!u) {
+        return { qty: numQty, unit: 'whole', convertedNote };
+      }
+
+      if (['oz', 'ounce', 'ounces'].includes(u)) {
+        const grams = Math.round(numQty * 28.3495 * 10) / 10;
+        return { qty: grams, unit: 'g', convertedNote: `${numQty} ${u} → ${grams} g` };
+      }
+      if (['lb', 'lbs', 'pound', 'pounds'].includes(u)) {
+        const grams = Math.round(numQty * 453.592 * 10) / 10;
+        return { qty: grams, unit: 'g', convertedNote: `${numQty} ${u} → ${grams} g` };
+      }
+      if (['stick', 'sticks'].includes(u)) {
+        const grams = Math.round(numQty * 113.4 * 10) / 10;
+        return { qty: grams, unit: 'g', convertedNote: `${numQty} ${u} → ${grams} g` };
+      }
+      if (['fl oz', 'fl. oz', 'fluid ounce', 'fluid ounces'].includes(u)) {
+        const ml = Math.round(numQty * 29.5735 * 10) / 10;
+        return { qty: ml, unit: 'ml', convertedNote: `${numQty} ${u} → ${ml} ml` };
+      }
+      if (['cup', 'cups'].includes(u)) {
+        if (/(flour|sugar|oats|rice|couscous|quinoa|breadcrumbs|nuts|seeds)/.test(nameLower)) {
+          const grams = Math.round(numQty * 185 * 10) / 10;
+          return { qty: grams, unit: 'g', convertedNote: `${numQty} ${u} → ${grams} g` };
+        }
+        const ml = Math.round(numQty * 250 * 10) / 10;
+        return { qty: ml, unit: 'ml', convertedNote: `${numQty} ${u} → ${ml} ml` };
+      }
+
+      if (['g', 'gram', 'grams'].includes(u)) return { qty: numQty, unit: 'g', convertedNote };
+      if (['kg', 'kilogram', 'kilograms'].includes(u)) return { qty: numQty, unit: 'kg', convertedNote };
+      if (['ml', 'millilitre', 'millilitres', 'milliliter', 'milliliters'].includes(u)) return { qty: numQty, unit: 'ml', convertedNote };
+      if (['l', 'litre', 'litres', 'liter', 'liters'].includes(u)) return { qty: numQty, unit: 'l', convertedNote };
+      if (['can', 'cans', 'tin', 'tins'].includes(u)) return { qty: numQty, unit: 'can', convertedNote };
+      if (['bunch', 'bunches'].includes(u)) return { qty: numQty, unit: 'bunch', convertedNote };
+      if (['tbsp', 'tablespoon', 'tablespoons', 'tbs'].includes(u)) return { qty: numQty, unit: 'tbsp', convertedNote };
+      if (['tsp', 'teaspoon', 'teaspoons'].includes(u)) return { qty: numQty, unit: 'tsp', convertedNote };
+      if (['clove', 'cloves'].includes(u)) return { qty: numQty, unit: 'cloves', convertedNote };
+      if (['stalk', 'stalks', 'rib', 'ribs'].includes(u)) return { qty: numQty, unit: 'stalk', convertedNote };
+      if (['sprig', 'sprigs'].includes(u)) return { qty: numQty, unit: 'sprig', convertedNote };
+
+      return { qty: numQty, unit: u, convertedNote };
+    }
+
+    /**
+     * Parses pasted or OCR ingredient lines:
+     * 1. Strips leading bullets and all square/checkbox glyphs (including ▢ U+25A2).
+     * 2. Ignores standalone checkbox lines or section headings ending in ":".
+     * 3. Prefers explicit metric values in parentheses (e.g. "(625ml)" or "(15g)"),
+     *    and strips redundant imperial "(6oz)" notes.
+     * 4. Splits attached quantities/units (e.g. "180g") and converts non-metric units.
+     */
+    function parseIngredientLine(line) {
+      let cleaned = line
+        .replace(/^[\s\-–—•*▪︎●☐□▢■▣✓✔]+/g, '')
+        .replace(/[☐□▢■▣▪︎●•]+/g, ' ')
+        .replace(/^\s*\d+[.)]\s*/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Skip empty lines, standalone checkboxes, or section headings like "Creole Seasoning Mix:"
+      if (!cleaned || cleaned.endsWith(':')) return null;
+
+      // Check if an explicit metric parenthetical is present, e.g., "2.5 cups (625ml) chicken broth" or "1 tbsp (15g) butter"
+      const parenMetricMatch = cleaned.match(/\((\d+(?:\.\d+)?)\s*(kg|g|ml|l)\)/i);
+
+      // Remove parenthetical weight/volume notes like "(6oz)", "(6.5oz)", "(625ml)", "(15g)" from display text
+      const withoutUnitParens = cleaned
+        .replace(/\(\s*\d+(?:\.\d+)?\s*(?:fl\.?\s*oz|oz|lbs?|g|kg|ml|l)\s*\)/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const match = withoutUnitParens.match(
+        /^(\d+\s+\d+\/\d+|\d+(?:[./]\d+)?)\s*(fl\.?\s*oz|ounces?|oz|pounds?|lbs?|sticks?|cups?|kg|g|grams?|ml|litres?|liters?|l|cans?|tins?|bunches?|tbsp|tablespoons?|tbs|tsp|teaspoons?|cloves?|stalks?|ribs?|sprigs?|whole)?\s+(.+)$/i
+      );
+
+      let rawQty = 1;
+      let rawUnit = 'whole';
+      let name = withoutUnitParens;
+
+      if (match) {
+        const qtyStr = match[1].trim();
+        if (/^\d+\s+\d+\/\d+$/.test(qtyStr)) {
+          const [wholePart, fracPart] = qtyStr.split(/\s+/);
+          const [num, den] = fracPart.split('/').map(Number);
+          rawQty = (parseFloat(wholePart) || 0) + (den ? num / den : 0);
+        } else if (qtyStr.includes('/')) {
+          const [num, den] = qtyStr.split('/').map(Number);
+          rawQty = den ? num / den : 1;
+        } else {
+          rawQty = parseFloat(qtyStr) || 1;
+        }
+
+        rawUnit = match[2] || 'whole';
+        name = match[3].trim();
+      }
+
+      name = name.replace(/^[,/\-–]+\s*/, '').replace(/\s+,/g, ',').trim();
+      if (!name) name = withoutUnitParens;
+
+      if (parenMetricMatch) {
+        const metricQty = parseFloat(parenMetricMatch[1]);
+        const metricUnit = parenMetricMatch[2].toLowerCase();
+        return {
+          name,
+          qty: Math.round(metricQty * 100) / 100,
+          unit: metricUnit,
+          aisle: guessWoolworthsAisle(name),
+          convertedNote: rawUnit && rawUnit !== 'whole' ? `${rawQty} ${rawUnit} → ${metricQty} ${metricUnit}` : ''
+        };
+      }
+
+      const metric = convertToMetric(rawQty, rawUnit, name);
+
+      return {
+        name,
+        qty: Math.round(metric.qty * 100) / 100,
+        unit: metric.unit,
+        aisle: guessWoolworthsAisle(name),
+        convertedNote: metric.convertedNote
+      };
+    }
+
+    async function handlePhotoOcr(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const previewWrap = document.getElementById('photo-preview-wrap');
+      const previewImg = document.getElementById('photo-preview-img');
+      const statusEl = document.getElementById('ocr-status-text');
+      const ocrTextArea = document.getElementById('ocr-raw-text');
+
+      previewImg.src = URL.createObjectURL(file);
+      previewWrap.classList.remove('hidden');
+
+      if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+        statusEl.textContent = 'OCR library not loaded. Switch to Manual Entry to paste or add ingredients.';
+        return;
+      }
+
+      statusEl.textContent = 'Running OCR on photo...';
+      try {
+        const result = await window.Tesseract.recognize(file, 'eng');
+        const text = (result && result.data && result.data.text) ? result.data.text.trim() : '';
+        ocrTextArea.value = text;
+        if (text) {
+          statusEl.textContent = 'OCR complete. Edit text if needed, then click "Parse OCR Text to Confirm Below".';
+          stageLinesForConfirmation('ocr-raw-text', 'ocr-status-text');
+        } else {
+          statusEl.textContent = 'No readable text detected in photo. Try another image or switch to Manual Entry.';
+        }
+      } catch (_err) {
+        statusEl.textContent = 'OCR failed on this image. Switch to Manual Entry to paste or add ingredients.';
+      }
+    }
+
+    function stageLinesForConfirmation(sourceTextareaId, statusId) {
+      const raw = document.getElementById(sourceTextareaId).value || '';
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const statusEl = document.getElementById(statusId);
+
+      const parsed = lines.map(parseIngredientLine).filter(Boolean);
+      if (parsed.length === 0) {
+        statusEl.textContent = 'No valid ingredient lines found. Check the text and try again.';
+        return;
+      }
+
+      draftState.stagedIngredients = parsed;
+      document.getElementById('confirm-extraction-checkbox').checked = false;
+      document.getElementById('extraction-confirm-box').classList.remove('hidden');
+      renderStagedIngredients();
+      updateModalKcalPreview();
+    }
+
+    function renderStagedIngredients() {
+      const container = document.getElementById('staged-ingredients-list');
+      const badge = document.getElementById('confirm-count-badge');
+      badge.textContent = `${draftState.stagedIngredients.length} items`;
+
+      if (draftState.stagedIngredients.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500">No items staged.</p>';
+        return;
+      }
+
+      container.innerHTML = draftState.stagedIngredients.map((item, idx) => `
+        <div class="flex items-center justify-between gap-2 bg-white border border-amber-200/80 rounded-xl px-2.5 py-1.5 text-xs">
+          <div class="truncate">
+            <span class="font-bold text-emerald-800">${item.qty} ${item.unit}</span>
+            <span class="text-slate-800 font-medium">${item.name}</span>
+            ${item.convertedNote ? `<span class="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded ml-1">${item.convertedNote}</span>` : ''}
+            <span class="text-[10px] text-slate-400">(${item.aisle})</span>
+          </div>
+          <button
+            type="button"
+            onclick="removeStagedIngredient(${idx})"
+            class="text-slate-400 hover:text-rose-600 px-1.5 font-bold"
+            title="Remove extracted item"
+          >✕</button>
+        </div>
+      `).join('');
+    }
+
+    function removeStagedIngredient(idx) {
+      draftState.stagedIngredients.splice(idx, 1);
+      renderStagedIngredients();
+      updateModalKcalPreview();
+    }
+
+    function parseBulkManualLines() {
+      const textarea = document.getElementById('manual-bulk-lines');
+      const statusEl = document.getElementById('manual-bulk-status');
+      const raw = textarea.value || '';
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      const parsed = lines.map(parseIngredientLine).filter(Boolean);
+      if (parsed.length === 0) {
+        statusEl.textContent = 'No valid ingredient lines found to parse.';
+        return;
+      }
+
+      draftState.readyIngredients.push(...parsed);
+      textarea.value = '';
+      statusEl.textContent = `Parsed ${parsed.length} ingredient${parsed.length === 1 ? '' : 's'} into your recipe list below.`;
+      renderReadyIngredients();
+      updateModalKcalPreview();
+    }
+
+    function addManualIngredient() {
+      const nameInput = document.getElementById('manual-ing-name');
+      const qtyInput = document.getElementById('manual-ing-qty');
+      const unitSelect = document.getElementById('manual-ing-unit');
+      const aisleSelect = document.getElementById('manual-ing-aisle');
+
+      const name = nameInput.value.trim();
+      const rawQty = parseFloat(qtyInput.value);
+      if (!name || isNaN(rawQty) || rawQty <= 0) return;
+
+      const metric = convertToMetric(rawQty, unitSelect.value, name);
+
+      draftState.readyIngredients.push({
+        name,
+        qty: Math.round(metric.qty * 100) / 100,
+        unit: metric.unit,
+        aisle: aisleSelect.value,
+        convertedNote: metric.convertedNote
+      });
+
+      nameInput.value = '';
+      qtyInput.value = '';
+      renderReadyIngredients();
+      updateModalKcalPreview();
+    }
+
+    function getActiveCandidateIngredients() {
+      const confirmedCheckbox = document.getElementById('confirm-extraction-checkbox');
+      const confirmedExtracted = (confirmedCheckbox && confirmedCheckbox.checked)
+        ? draftState.stagedIngredients
+        : [];
+      return [...draftState.readyIngredients, ...confirmedExtracted];
+    }
+
+    function renderReadyIngredients() {
+      const container = document.getElementById('ready-ingredients-list');
+      const countEl = document.getElementById('ready-ingredients-count');
+      const items = draftState.readyIngredients;
+      countEl.textContent = `${items.length} ingredient${items.length === 1 ? '' : 's'}`;
+
+      if (items.length === 0) {
+        container.innerHTML = '<p class="text-slate-400 italic">No manual ingredients added yet (confirmed OCR items are included on save).</p>';
+        return;
+      }
+
+      container.innerHTML = items.map((ing, idx) => `
+        <div class="flex items-center justify-between gap-2 bg-white border border-slate-200/70 rounded-lg px-2.5 py-1.5">
+          <span class="truncate text-slate-800">
+            <strong>${ing.qty} ${ing.unit}</strong> ${ing.name}
+            ${ing.convertedNote ? `<span class="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded ml-1">${ing.convertedNote}</span>` : ''}
+            <span class="text-slate-400">• ${ing.aisle}</span>
+          </span>
+          <button type="button" onclick="removeReadyIngredient(${idx})" class="text-slate-400 hover:text-rose-600 font-bold px-1">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function removeReadyIngredient(idx) {
+      draftState.readyIngredients.splice(idx, 1);
+      renderReadyIngredients();
+      updateModalKcalPreview();
+    }
+
+    function updateModalKcalPreview() {
+      const baseServings = Math.max(1, parseInt(document.getElementById('new-recipe-base-servings').value, 10) || 1);
+      const combined = getActiveCandidateIngredients();
+      const totalBatchKcal = combined.reduce((sum, ing) => sum + estimateIngredientKcal(ing), 0);
+      const perServe = Math.round(totalBatchKcal / baseServings);
+      document.getElementById('modal-kcal-preview').textContent = `~${perServe} kcal / serve`;
+    }
+
+    function saveNewRecipe() {
+      const name = document.getElementById('new-recipe-name').value.trim();
+      const baseServings = Math.max(1, parseInt(document.getElementById('new-recipe-base-servings').value, 10) || 1);
+      const emoji = (document.getElementById('new-recipe-emoji').value || '🍽️').trim();
+      const prepTime = (document.getElementById('new-recipe-prep').value || '30 mins').trim();
+
+      const hasUnconfirmedStaged =
+        !document.getElementById('extraction-confirm-box').classList.contains('hidden') &&
+        draftState.stagedIngredients.length > 0 &&
+        !document.getElementById('confirm-extraction-checkbox').checked;
+
+      if (hasUnconfirmedStaged) {
+        alert('Please tick the confirmation box for OCR extracted ingredients before saving.');
+        return;
+      }
+
+      const combined = getActiveCandidateIngredients();
+      if (!name) {
+        alert('Please enter a recipe name.');
+        return;
+      }
+      if (combined.length === 0) {
+        alert('Please add or confirm at least one ingredient.');
+        return;
+      }
+
+      const perServingIngredients = combined.map(ing => ({
+        name: ing.name,
+        qty: Math.round(((Number(ing.qty) || 1) / baseServings) * 100) / 100,
+        unit: ing.unit || 'whole',
+        aisle: ing.aisle || 'Pantry'
+      }));
+
+      const newRecipe = {
+        id: 'recipe-' + Date.now(),
+        name,
+        emoji,
+        prepTime,
+        tags: ['Custom'],
+        ingredients: perServingIngredients
+      };
+
+      appState.customRecipes.push(newRecipe);
+      appState.servings[newRecipe.id] = baseServings;
+      saveState();
+      closeAddRecipeModal();
+      renderAll();
+    }
+
+    function formatQuantity(qty, unit) {
+      const rounded = Math.round(qty * 100) / 100;
+      if (unit === 'g' && rounded >= 1000) {
+        return `${(rounded / 1000).toFixed(2).replace(/\.00$/, '')} kg`;
+      }
+      if (unit === 'ml' && rounded >= 1000) {
+        return `${(rounded / 1000).toFixed(2).replace(/\.00$/, '')} L`;
+      }
+      return `${rounded} ${unit}`;
+    }
+
+    function buildAggregatedList() {
+      const map = new Map();
+      const recipes = getAllRecipes();
+
+      recipes.forEach(recipe => {
+        const servings = appState.servings[recipe.id] || 0;
+        if (servings <= 0) return;
+
+        recipe.ingredients.forEach(ing => {
+          const key = `${ing.name.toLowerCase()}|${ing.unit.toLowerCase()}`;
+          const scaledQty = ing.qty * servings;
+
+          if (map.has(key)) {
+            const existing = map.get(key);
+            existing.qty += scaledQty;
+            if (!existing.meals.includes(recipe.name)) {
+              existing.meals.push(recipe.name);
+            }
+          } else {
+            map.set(key, {
+              key,
+              name: ing.name,
+              qty: scaledQty,
+              unit: ing.unit,
+              aisle: ing.aisle,
+              meals: [recipe.name],
+              isCustom: false
+            });
+          }
+        });
+      });
+
+      appState.customItems.forEach(item => {
+        map.set(item.id, {
+          key: item.id,
+          name: item.name,
+          qty: null,
+          unit: '',
+          aisle: item.aisle || 'Custom Extras',
+          meals: ['Extra Item'],
+          isCustom: true
+        });
+      });
+
+      return Array.from(map.values());
+    }
+
+    function renderAll() {
+      renderMeals();
+      renderGroceryList();
+      updateHeaderAndBadges();
+    }
+
+    function updateHeaderAndBadges() {
+      const recipes = getAllRecipes();
+      let activeMealsCount = 0;
+      let totalServings = 0;
+      let totalKcal = 0;
+
+      recipes.forEach(r => {
+        const s = appState.servings[r.id] || 0;
+        if (s > 0) {
+          activeMealsCount++;
+          totalServings += s;
+          totalKcal += estimateMealKcalPerServing(r) * s;
+        }
+      });
+
+      const avgKcalPerServe = totalServings > 0 ? Math.round(totalKcal / totalServings) : 0;
+      const items = buildAggregatedList();
+      const uncheckedCount = items.filter(i => !appState.checkedItems[i.key]).length;
+
+      document.getElementById('header-summary').textContent =
+        `${activeMealsCount} meal${activeMealsCount === 1 ? '' : 's'} • ${totalServings} serving${totalServings === 1 ? '' : 's'} • ~${avgKcalPerServe} kcal/srv`;
+
+      document.getElementById('badge-meals').textContent = activeMealsCount;
+      document.getElementById('badge-items').textContent = uncheckedCount;
+    }
+
+    function renderMeals() {
+      const container = document.getElementById('meals-container');
+      container.innerHTML = '';
+      const recipes = getAllRecipes();
+
+      recipes.forEach(recipe => {
+        const servings = appState.servings[recipe.id] || 0;
+        const isSelected = servings > 0;
+        const kcalPerServing = estimateMealKcalPerServing(recipe);
+
+        const card = document.createElement('div');
+        card.className = `rounded-2xl border transition-all p-4 ${
+          isSelected
+            ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/30 shadow-sm'
+            : 'bg-white/70 border-slate-200 hover:border-slate-300'
+        }`;
+
+        const previewIngredients = recipe.ingredients
+          .slice(0, 5)
+          .map(i => i.name.split(' (')[0])
+          .join(', ') + (recipe.ingredients.length > 5 ? '...' : '');
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start gap-3 cursor-pointer flex-1 min-w-0" onclick="toggleMeal('${recipe.id}')">
+              <div class="w-11 h-11 rounded-xl ${isSelected ? 'bg-emerald-50' : 'bg-slate-100'} flex items-center justify-center text-2xl shrink-0">
+                ${recipe.emoji}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="font-bold text-slate-900 text-sm sm:text-base">${recipe.name}</h3>
+                  <span class="text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/70 px-2 py-0.5 rounded-full">
+                    ~${kcalPerServing} kcal / serve
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">${recipe.prepTime} • ${(recipe.tags || []).join(' · ')}</p>
+                <p class="text-xs text-slate-400 mt-1.5 line-clamp-1">${previewIngredients}</p>
+              </div>
+            </div>
+
+            <!-- Serving Stepper Controls -->
+            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl shrink-0">
+              <button
+                onclick="updateServings('${recipe.id}', -1)"
+                aria-label="Decrease servings"
+                class="w-8 h-8 rounded-lg bg-white text-slate-700 font-bold shadow-xs hover:bg-slate-50 active:scale-90 transition flex items-center justify-center disabled:opacity-40"
+                ${servings === 0 ? 'disabled' : ''}
+              >
+                −
+              </button>
+              <div class="w-8 text-center">
+                <span class="block text-sm font-bold ${isSelected ? 'text-emerald-700' : 'text-slate-400'}">${servings}</span>
+                <span class="block text-[9px] uppercase tracking-wider text-slate-400 -mt-1">srv</span>
+              </div>
+              <button
+                onclick="updateServings('${recipe.id}', 1)"
+                aria-label="Increase servings"
+                class="w-8 h-8 rounded-lg bg-emerald-600 text-white font-bold shadow-xs hover:bg-emerald-700 active:scale-90 transition flex items-center justify-center"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function renderGroceryList() {
+      const items = buildAggregatedList();
+      const container = document.getElementById('grocery-aisles-container');
+      const emptyState = document.getElementById('empty-shop-state');
+      const progressText = document.getElementById('shop-progress-text');
+      const clearBtn = document.getElementById('btn-clear-checked');
+
+      container.innerHTML = '';
+
+      if (items.length === 0) {
+        emptyState.classList.remove('hidden');
+        progressText.textContent = '0 items to buy';
+        clearBtn.classList.add('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      const checkedCount = items.filter(i => appState.checkedItems[i.key]).length;
+      progressText.textContent = `${checkedCount} of ${items.length} items ticked off`;
+
+      if (checkedCount > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+
+      AISLE_CONFIG.forEach(aisleObj => {
+        const aisleItems = items.filter(i => i.aisle === aisleObj.name);
+        if (aisleItems.length === 0) return;
+
+        aisleItems.sort((a, b) => {
+          const aChecked = !!appState.checkedItems[a.key];
+          const bChecked = !!appState.checkedItems[b.key];
+          return aChecked - bChecked;
+        });
+
+        const section = document.createElement('div');
+        section.className = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden';
+
+        const headerHtml = `
+          <div class="bg-slate-50/90 px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-base">${aisleObj.icon}</span>
+              <h3 class="font-bold text-xs uppercase tracking-wider text-slate-700">${aisleObj.name}</h3>
+            </div>
+            <span class="text-xs font-semibold text-slate-400">${aisleItems.length}</span>
+          </div>
+        `;
+
+        const listEl = document.createElement('div');
+        listEl.className = 'divide-y divide-slate-100';
+
+        aisleItems.forEach(item => {
+          const isChecked = !!appState.checkedItems[item.key];
+          const row = document.createElement('div');
+          row.onclick = () => toggleGroceryCheck(item.key);
+          row.className = `px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition select-none ${
+            isChecked ? 'bg-slate-50/60' : 'hover:bg-slate-50 active:bg-slate-100'
+          }`;
+
+          const qtyLabel = item.isCustom ? '' : formatQuantity(item.qty, item.unit);
+
+          row.innerHTML = `
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition ${
+                isChecked
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'border-slate-300 bg-white'
+              }">
+                ${isChecked ? '<svg class="w-3.5 h-3.5 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+              </div>
+
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate transition ${
+                  isChecked ? 'line-through text-slate-400' : 'text-slate-900'
+                }">
+                  ${item.name}
+                </p>
+                <p class="text-[11px] text-slate-400 truncate">
+                  ${item.meals.join(' + ')}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              ${qtyLabel ? `
+                <span class="text-xs font-bold px-2.5 py-1 rounded-lg ${
+                  isChecked
+                    ? 'bg-slate-100 text-slate-400'
+                    : 'bg-emerald-50 text-emerald-800'
+                }">
+                  ${qtyLabel}
+                </span>
+              ` : ''}
+
+              ${item.isCustom ? `
+                <button
+                  onclick="removeCustomItem('${item.key}', event)"
+                  class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition"
+                  title="Remove item"
+                >
+                  ✕
+                </button>
+              ` : ''}
+            </div>
+          `;
+
+          listEl.appendChild(row);
+        });
+
+        section.innerHTML = headerHtml;
+        section.appendChild(listEl);
+        container.appendChild(section);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      populateAisleSelects();
+      switchTab(appState.activeTab);
+      renderAll();
+    });
+  </script>
+</body>
+</html>
